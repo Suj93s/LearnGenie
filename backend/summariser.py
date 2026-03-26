@@ -1,7 +1,18 @@
 import re
 import requests
+import os
 
-OLLAMA_URL = "http://localhost:11434/api/generate"
+def get_ollama_url():
+    """Resolves Ollama URL: Docker (ollama) vs Local (localhost)"""
+    env_url = os.getenv("OLLAMA_URL")
+    if env_url:
+        return env_url
+    
+    if os.path.exists('/.dockerenv'):
+        return "http://ollama:11434/api/generate"
+    return "http://localhost:11434/api/generate"
+
+OLLAMA_URL = get_ollama_url()
 MODEL_NAME = "phi3"
 
 

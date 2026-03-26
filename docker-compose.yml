@@ -1,0 +1,32 @@
+services:
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama_container
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+
+  backend:
+    build: ./backend
+    container_name: learngenie_backend
+    depends_on:
+      - ollama
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflare_tunnel
+    command: tunnel --no-autoupdate --protocol http2 run
+    environment:
+      - TUNNEL_TOKEN=eyJhIjoiNGUyYmFkMmZlNDE4NGQ5OGNmMzAxOTEyNTZmYmIyZDkiLCJ0IjoiYjFiOTgzYmItYjFkOS00Yjg4LWIxNGMtNTI2NjJjNDJlMTY5IiwicyI6Ik9UWTVObUZsTWpBdFlqazROUzAwTVdRNUxXRTFOemd0T1RCa1kyUXhZbVk1WVRneiJ9
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  ollama_data:

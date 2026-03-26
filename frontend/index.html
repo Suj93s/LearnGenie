@@ -66,7 +66,7 @@ white-space:pre-wrap;
 Enter topic or commands like:
 <br>
 <b>Photosynthesis</b> (Generates notes)
-<br>
+<br> 
 <b>Photosynthesis @flowchart</b> (or "Photosynthesis flowchart")
 <br>
 <b>Photosynthesis @activities</b> (or "Photosynthesis activity")
@@ -95,129 +95,159 @@ Generating...
 
 <script>
 
-   async function uploadPDF(){
+   // Detect API URL (if on localhost, use 127.0.0.1:8000, otherwise assume relative to host)
+const API_BASE = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" 
+    ? "http://127.0.0.1:8000" 
+    : window.location.origin.replace(":3000", ":8000"); // fallback for local dev tools
 
-const fileInput = document.getElementById("pdfFile")
+async function uploadPDF(){
+    const fileInput = document.getElementById("pdfFile")
+    if(fileInput.files.length === 0){
+        alert("Please select a PDF file")
+        return
+    }
 
-if(fileInput.files.length === 0){
-alert("Please select a PDF file")
-return
-}
+    const file = fileInput.files[0]
+    const formData = new FormData()
+    formData.append("file", file)
 
-const file = fileInput.files[0]
-
-const formData = new FormData()
-formData.append("file", file)
-
-try{
-
-const response = await fetch("http://127.0.0.1:8000/upload_pdf",{
-method:"POST",
-body:formData
-})
-
-const data = await response.json()
-
-document.getElementById("topic").value = data.topic_text
-
-}catch(error){
-
-console.error(error)
-alert("PDF upload failed")
-
-}
-
+    try{
+        const response = await fetch(`${API_BASE}/upload_pdf`,{
+            method:"POST",
+            body:formData
+        })
+        const data = await response.json()
+        document.getElementById("topic").value = data.topic_text
+    }catch(error){
+        console.error(error)
+        alert("PDF upload failed. Is the backend running at " + API_BASE + "?")
+    }
 }
 
 mermaid.initialize({startOnLoad:false})
+
 async function generate(){
 
-const topic=document.getElementById("topic").value
-const duration=parseInt(document.getElementById("duration").value)
+    const topic=document.getElementById("topic").value
+    const duration=parseInt(document.getElementById("duration").value)
 
-const button=document.getElementById("generateBtn")
-const loading=document.getElementById("loading")
-const output=document.getElementById("output")
-const downloadBtn=document.getElementById("downloadBtn")
+    const button=document.getElementById("generateBtn")
+    const loading=document.getElementById("loading")
+    const output=document.getElementById("output")
+    const downloadBtn=document.getElementById("downloadBtn")
 
-if(!topic.trim()){
-alert("Please enter a topic")
-return
+    if(!topic.trim()){
+        alert("Please enter a topic")
+        return
+    }
+
+    button.disabled=true
+    loading.style.display="inline"
+    output.textContent="Preparing..."
+    downloadBtn.style.display="none"
+
+    try{
+
+        const isFlowchart = topic.toLowerCase().includes("@flowchart") || 
+                           topic.toLowerCase().includes("@chart") || 
+                           topic.toLowerCase().includes("@flow") ||
+                           topic.toLowerCase().endsWith("flowchart");
+
+        if (!isFlowchart) {
+
+            output.textContent = "";
+            const response = await fetch(`${API_BASE}/generate-stream`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({text: topic, duration: duration})
+            });
+
+            if (!response.ok) {
+                const errData = await response.json();
+                throw new Error(errData.detail || "Server error");
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                const chunk = decoder.decode(value, { stream: true });
+                output.textContent += chunk;
+            }
+
+        } else {
+
+            const response = await fetch(`${API_BASE}/generate`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({text: topic, duration: duration})
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.detail || "Server error");
+            }
+
+            if(data.type === "flowchart"){
+
+                let mermaidCode = "flowchart TD\n";
+
+                if (!data.data.nodes || data.data.nodes.length === 0) {
+                    output.innerHTML = "<b>No flowchart data generated</b>";
+                    return;
+                }
+
+                data.data.nodes.forEach(node => {
+                    const safeText = node.text
+                        .replace(/"/g, "'")
+                        .replace(/\n/g, " ")
+                        .trim();
+
+                    mermaidCode += `${node.id}["${safeText}"]\n`;
+                });
+
+                if (!data.data.edges || data.data.edges.length === 0) {
+                    for (let i = 1; i < data.data.nodes.length; i++) {
+                        mermaidCode += `${i} --> ${i+1}\n`;
+                    }
+                } else {
+                    data.data.edges.forEach(edge => {
+                        mermaidCode += `${edge.from_node} --> ${edge.to_node}\n`;
+                    });
+                }
+
+                console.log("📊 Mermaid Code:\n", mermaidCode);
+
+                try {
+                    const { svg } = await mermaid.render("chart_" + Date.now(), mermaidCode);
+                    output.innerHTML = svg.replace("<svg", "<svg style='background:white'");
+                    downloadBtn.style.display = "inline-block";
+                } catch (e) {
+                    output.innerHTML = `
+                        <b style="color:red">⚠️ Flowchart render failed</b>
+                        <pre>${mermaidCode}</pre>`;
+                }
+
+            } else {
+                output.textContent = data.data;
+            }
+        }
+
+    } catch (err) {
+
+        output.innerHTML = `
+        <b style="color:red">⚠️ Error: ${err.message}</b><br><br>
+        <i>Check if backend/Ollama is running</i>`;
+
+        console.error(err);
+    }
+
+    button.disabled = false;
+    loading.style.display = "none";
 }
-
-// disable button
-button.disabled=true
-loading.style.display="inline"
-output.innerHTML=""
-downloadBtn.style.display="none"
-
-try{
-
-const response = await fetch("http://127.0.0.1:8000/generate",{
-method:"POST",
-headers:{"Content-Type":"application/json"},
-body:JSON.stringify({text:topic,duration:duration})
-})
-
-
-const data=await response.json()
-
-if(!response.ok){
-  throw new Error(data.detail || "Server error")
-}
-
-if(data.type==="notes"){
-
-output.textContent=data.data
-
-}
-
-if(data.type==="activity"){
-
-output.textContent=data.data
-
-}
-
-if(data.type==="flowchart"){
-
-let mermaidCode="flowchart TD\n"
-
-data.data.nodes.forEach(node=>{
-mermaidCode+=`${node.id}["${node.text}"]\n`
-})
-
-data.data.edges.forEach(edge=>{
-mermaidCode+=`${edge.from_node} --> ${edge.to_node}\n`
-})
-
-const renderId = "chart_" + Date.now();
-let svg;
-try {
-  const result = await mermaid.render(renderId, mermaidCode);
-  svg = result.svg;
-  svg = svg.replace("<svg", "<svg style='background:white'");
-} catch (renderErr) {
-  throw new Error("Mermaid render failed: " + renderErr.message);
-}
-
-output.innerHTML=svg
-downloadBtn.style.display="inline-block"
-
-}
-
-}catch(err){
-
-output.textContent="⚠️ Error: " + err.message
-console.error(err)
-
-}
-
-// enable button again
-button.disabled=false
-loading.style.display="none"
-
-}
-
 function downloadAsSVG() {
 
     const svgElement = document.querySelector("#output svg");

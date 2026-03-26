@@ -31,7 +31,7 @@ def stream_ollama(prompt):
                 }
             },
             stream=True,
-            timeout=90  # 👈 Increased timeout for longer content
+            timeout=110  # 👈 Increased timeout for longer content
         )
         
         response.raise_for_status()
@@ -55,28 +55,47 @@ def stream_ollama(prompt):
         yield f"❌ Error generating: {str(e)}"
 
 def generate_notes_stream(topic, target_words):
+    intro_words = int(target_words * 0.15)
+    concept_words = int(target_words * 0.43)
+    example_words = int(target_words * 0.20)
+    activity_words = int(target_words * 0.12)
+    recap_words = int(target_words * 0.10)
     """Generates streaming notes with target word count"""
     prompt = f"""You are an expert teacher creating a complete lecture.
 
 TOPIC: {topic}
 
 Structure (exact headings):
-=== INTRODUCTION === (~15%)
-=== CONCEPT EXPLANATION === (~43%)  
-=== EXAMPLES === (~20%)
-=== ACTIVITIES === (~12%)
-=== RECAP === (~10%)
+1. INTRODUCTION: Write more than {intro_words} words.
+2. CONCEPT EXPLANATION: Write more than {concept_words} words. This must be the longest section.
+3. EXAMPLES: Write more than {example_words} words.
+4. ACTIVITIES: Write more than {activity_words} words.
+5. RECAP: Write more than {recap_words} words.)
 
 REQUIREMENTS:
 - Total ~{target_words} words
-- minimum of 400 words/{target_words * 0.43} for concept explanation section
+- minimum of 400 words
+-{target_words * 0.43} / 43 percent of target words is for concept explanation section
 - Natural spoken style, teacher style, knowledgeable 
 - Clear, step-by-step explanations
 - Practical examples
 - 1-3 activities for students
 - Smooth transitions
 
-Output ONLY the lecture with headings. No intro text."""
+Output ONLY the lecture with headings. No intro text.
+STRICT FORMAT RULES:
+- Do NOT use #, *, quotes, or markdown symbols
+- Do NOT use bullet points with symbols like *, -, #
+- Use plain text only
+- Use simple headings like this only(i dont need any symbols) :
+INTRODUCTION
+CONCEPT EXPLANATION
+EXAMPLES
+ACTIVITIES
+RECAP
+- Leave one blank line between sections
+- Write in clean paragraph format
+- No special characters or decorations"""
 
     print(f"⏳ Generating notes ({target_words} words): {topic}")
     return stream_ollama(prompt)

@@ -28,26 +28,42 @@ class UserInput(BaseModel):
     text: str
     duration: int = 45
 
+import re
+
 def detect_command(text):
-    """Detects commands like: @flowchart, @activities"""
-    text_lower = text.lower().strip()
-    
-    if any(cmd in text_lower for cmd in ["@flowchart", "@chart", "@flow"]):
-        topic = re.sub(r"@(flowchart|chart|flow)[a-z]*", "", text, flags=re.IGNORECASE).strip()
-        return topic, "flowchart"
-    
-    if any(cmd in text_lower for cmd in ["@activity", "@activities", "@act"]):
-        topic = re.sub(r"@(activities|activity|act)[a-z]*", "", text, flags=re.IGNORECASE).strip()
+    text_lower = text.lower()
+
+    # -------- SMART DETECTION --------
+    if "flow" in text_lower or "chart" in text_lower:
+        topic = text_lower.replace("@flowchart", "").replace("@flow", "").replace("@chart", "")
+        return topic.strip(), "flowchart"
+
+    if "activ" in text_lower or "task" in text_lower or "exercise" in text_lower:
+        topic = re.sub(r"@?\s*(activities|activity|act|activites|activitie)?", "", text_lower)
+        return topic.strip(), "activities"
+
+    return text.strip(), "notes"
+
+    # -------- ACTIVITIES --------
+    if re.search(r"@\s*(activity|activities|act)\b", text_lower):
+        topic = re.sub(
+            r"@\s*(activity|activities|act)\b[:\s]*",
+            "",
+            text,
+            flags=re.IGNORECASE
+        ).strip()
         return topic, "activities"
-    
+
+    # -------- END-BASED DETECTION --------
     if text_lower.endswith("flowchart") or text_lower.endswith("flow chart"):
         topic = re.sub(r"(flowchart|flow chart)$", "", text, flags=re.IGNORECASE).strip()
         return topic, "flowchart"
-    
+
     if text_lower.endswith("activity") or text_lower.endswith("activities"):
         topic = re.sub(r"(activity|activities)$", "", text, flags=re.IGNORECASE).strip()
         return topic, "activities"
-    
+
+    # -------- DEFAULT --------
     return text.strip(), "notes"
 
 @app.post("/upload_pdf")
@@ -178,12 +194,27 @@ def generate_stream(data: UserInput):
         if not topic:
             raise HTTPException(status_code=400, detail="Topic cannot be empty")
 
-        print(f"⚡ Streaming notes for '{topic}' ({target_words} words)")
+        print(f"⚡ Streaming: '{topic}' | Command: {command}")
 
         def stream():
-            from notes_generator import generate_notes_stream  # import inside to avoid issues
-            for chunk in generate_notes_stream(topic, target_words):
-                yield chunk
+
+            # 🔥 ACTIVITIES
+            if command == "activities":
+                from activity_generator import generate_activity
+                result = generate_activity(topic)
+                yield result
+                return   # ✅ VERY IMPORTANT
+
+            # 🔥 FLOWCHART
+            elif command == "flowchart":
+                yield "Flowchart streaming not implemented yet."
+                return
+
+            # 🔥 DEFAULT → NOTES
+            else:
+                from notes_generator import generate_notes_stream
+                for chunk in generate_notes_stream(topic, target_words):
+                    yield chunk
 
         return StreamingResponse(stream(), media_type="text/plain")
 

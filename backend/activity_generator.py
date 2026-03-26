@@ -16,7 +16,7 @@ MODEL_NAME = "phi3"
 
 
 def generate_activity(topic):
-
+    yield "ACTIVITY\n\n"
     # Extremely brief for speed
     prompt = f"""
 QUICK ACTIVITY for: {topic}.

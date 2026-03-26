@@ -1,13 +1,13 @@
 import requests
 import json
 import os
+import re
 
+# ---------------- CONFIG ----------------
 def get_ollama_url():
-    """Resolves Ollama URL: Docker (ollama) vs Local (localhost)"""
     env_url = os.getenv("OLLAMA_URL")
     if env_url:
         return env_url
-    
     if os.path.exists('/.dockerenv'):
         return "http://ollama:11434/api/generate"
     return "http://localhost:11434/api/generate"
@@ -15,8 +15,93 @@ def get_ollama_url():
 OLLAMA_URL = get_ollama_url()
 MODEL_NAME = "phi3"
 
-def stream_ollama(prompt):
-    """Streams response from Ollama with error handling"""
+# ---------------- CLEANER ----------------
+def clean_chunk(text):
+    return re.sub(r'[#*`_~]', '', text)
+
+# ---------------- CALL 1: CONCEPT ----------------
+def stream_long_concept(topic, target_words):
+    yield "INTRODUCTION\n\n"
+    prompt = f"""
+Topic: {topic}
+
+Write in simple teaching style.
+
+INTRODUCTION:
+- 3 to 4 lines only
+- What is it and why it is useful
+
+CONCEPT EXPLANATION:
+- Explain clearly step by step
+- Focus mainly on concept
+- Include operations if applicable (like push, pop)
+- Use simple paragraphs
+
+Rules:
+- Only headings: INTRODUCTION, CONCEPT EXPLANATION
+- No symbols like # or *
+- Keep explanation clear and direct
+    """
+
+    try:
+        response = requests.post(
+            OLLAMA_URL,
+            json={
+                "model": MODEL_NAME,
+                "prompt": prompt,
+                "stream": True,
+                "options": {
+                    "temperature": 0.5,
+                    "num_predict": 2500,
+                    "num_ctx": 3000,
+                    "low_vram": True
+                }
+            },
+            stream=True,
+            timeout=110
+        )
+
+        for line in response.iter_lines():
+            if line:
+                data = json.loads(line.decode("utf-8"))
+                yield clean_chunk(data.get("response", ""))
+
+    except Exception as e:
+        yield f"\n[Error in Concept Call: {str(e)}]\n"
+
+# ---------------- CALL 2: REST ----------------
+def stream_the_rest(topic, target_words):
+    prompt = f"""
+Topic: {topic}
+
+Write the following sections:
+
+WORKING (only if applicable)
+EXAMPLES
+ACTIVITIES
+RECAP
+
+Instructions:
+
+WORKING:
+- Explain steps simply (if topic has process)
+
+EXAMPLES:
+- 2 examples with simple explanation
+
+ACTIVITIES:
+- 2 practice questions
+
+RECAP:
+- Short summary
+
+Rules:
+- Only headings: WORKING, EXAMPLES, ACTIVITIES, RECAP
+- Skip WORKING if not needed
+- No symbols (#, *)
+- Keep everything simple and short
+"""
+
     try:
         response = requests.post(
             OLLAMA_URL,
@@ -26,107 +111,66 @@ def stream_ollama(prompt):
                 "stream": True,
                 "options": {
                     "temperature": 0.4,
-                    "num_predict": 1200,
-                    "num_ctx": 4096
+                    "num_predict": 1200,   # 🔥 safer (was 2000)
+                    "num_ctx": 3072        # 🔥 reduced (was 4096 → causing failure)
                 }
             },
             stream=True,
-            timeout=110  # 👈 Increased timeout for longer content
+            timeout=110
         )
-        
-        response.raise_for_status()
+
+        response.raise_for_status()  # ✅ important
 
         for line in response.iter_lines():
-            if line:
-                try:
-                    data = json.loads(line.decode("utf-8"))
-                    yield data.get("response", "")
-                except json.JSONDecodeError:
-                    continue
-                    
+            if not line:
+                continue
+
+            try:
+                data = json.loads(line.decode("utf-8"))
+                yield clean_chunk(data.get("response", ""))
+            except json.JSONDecodeError:
+                continue   # ✅ prevents crash
+
     except requests.exceptions.ConnectionError:
-        yield f"❌ Error: Cannot connect to Ollama at {OLLAMA_URL}. Is it running?"
+        yield "\n[Error: Cannot connect to Ollama]\n"
+
     except requests.exceptions.HTTPError as e:
-        if e.response.status_code == 404:
-            yield f"❌ Error: Model '{MODEL_NAME}' not found. Run 'ollama pull {MODEL_NAME}' first."
-        else:
-            yield f"❌ Error: {str(e)}"
-    except Exception as e:
-        yield f"❌ Error generating: {str(e)}"
+        yield f"\n[HTTP Error: {e.response.status_code}]\n"
 
+    except Exception as e:
+        yield f"\n[Error in Rest Call: {str(e)}]\n"
+
+# ---------------- MAIN STREAM ----------------
 def generate_notes_stream(topic, target_words):
-    intro_words = int(target_words * 0.15)
-    concept_words = int(target_words * 0.43)
-    example_words = int(target_words * 0.20)
-    activity_words = int(target_words * 0.12)
-    recap_words = int(target_words * 0.10)
-    """Generates streaming notes with target word count"""
-    prompt = f"""You are an expert teacher creating a complete lecture.
 
-TOPIC: {topic}
+    concept_target = int(target_words * 0.65)
 
-Structure (exact headings):
-1. INTRODUCTION: Write more than {intro_words} words.
-2. CONCEPT EXPLANATION: Write more than {concept_words} words. This must be the longest section.
-3. EXAMPLES: Write more than {example_words} words.
-4. ACTIVITIES: Write more than {activity_words} words.
-5. RECAP: Write more than {recap_words} words.)
+    for chunk in stream_long_concept(topic, concept_target):
+        yield chunk
 
-REQUIREMENTS:
-- Total ~{target_words} words
-- minimum of 400 words
--{target_words * 0.43} / 43 percent of target words is for concept explanation section
-- Natural spoken style, teacher style, knowledgeable 
-- Clear, step-by-step explanations
-- Practical examples
-- 1-3 activities for students
-- Smooth transitions
+    yield "\n\n"
 
-Output ONLY the lecture with headings. No intro text.
-STRICT FORMAT RULES:
-- Do NOT use #, *, quotes, or markdown symbols
-- Do NOT use bullet points with symbols like *, -, #
-- Use plain text only
-- Use simple headings like this only(i dont need any symbols) :
-INTRODUCTION
-CONCEPT EXPLANATION
-EXAMPLES
-ACTIVITIES
-RECAP
-- Leave one blank line between sections
-- Write in clean paragraph format
-- No special characters or decorations"""
+    # REST
+    rest_target = int(target_words * 0.35)
 
-    print(f"⏳ Generating notes ({target_words} words): {topic}")
-    return stream_ollama(prompt)
+    for chunk in stream_the_rest(topic, rest_target):
+        yield chunk
 
-def generate_notes(topic: str, target_words: int) -> str:
-    """Main function - collects full stream into string"""
-    full_notes = ""
-    try:
-        for chunk in generate_notes_stream(topic, target_words):
-            full_notes += chunk
-        
-        word_count = len(full_notes.split())
-        print(f"✅ Notes generated: {word_count} words")
-        
-        if word_count < target_words * 0.7:  # Warning if too short
-            print(f"⚠️ Notes short ({word_count}/{target_words} words)")
-        
-        return full_notes
-        
-    except Exception as e:
-        error_msg = f"❌ Notes failed: {str(e)}"
-        print(error_msg)
-        return error_msg
+# ---------------- FINAL COLLECTOR ----------------
+def generate_notes(topic, target_words):
+    full_text = ""
+    for chunk in generate_notes_stream(topic, target_words):
+        full_text += chunk
+    return full_text
 
+# ---------------- RUN ----------------
 if __name__ == "__main__":
     topic = input("Enter topic: ")
     words = int(input("Target words (e.g. 3000): "))
-    
+
     notes = generate_notes(topic, words)
-    
+
     with open("notes_output.txt", "w", encoding="utf-8") as f:
         f.write(notes)
-    
+
     print(f"\n✅ Saved to notes_output.txt ({len(notes.split())} words)")

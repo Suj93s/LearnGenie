@@ -149,33 +149,61 @@ async function generate(){
     try{
 
         const isFlowchart = topic.toLowerCase().includes("@flowchart") || 
-                           topic.toLowerCase().includes("@chart") || 
-                           topic.toLowerCase().includes("@flow") ||
-                           topic.toLowerCase().endsWith("flowchart");
+                   topic.toLowerCase().includes("@chart") || 
+                   topic.toLowerCase().includes("@flow") ||
+                   topic.toLowerCase().endsWith("flowchart");
 
-        if (!isFlowchart) {
+        const isActivity = topic.toLowerCase().includes("@activity") ||
+                   topic.toLowerCase().includes("@activities") ||
+                   topic.toLowerCase().includes("activity");
 
-            output.textContent = "";
-            const response = await fetch(`${API_BASE}/generate-stream`, {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({text: topic, duration: duration})
-            });
 
-            if (!response.ok) {
-                const errData = await response.json();
-                throw new Error(errData.detail || "Server error");
-            }
+// 🔹 NOTES (STREAM)
+        if (!isFlowchart && !isActivity) {
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            
-            while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                const chunk = decoder.decode(value, { stream: true });
-                output.textContent += chunk;
-            }
+        output.textContent = "";
+        const response = await fetch(`${API_BASE}/generate-stream`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text: topic, duration: duration})
+    });
+
+        if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(errData.detail || "Server error");
+    }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+    
+        while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        output.textContent += chunk;
+    }
+
+}
+
+// 🔹 ACTIVITIES (NORMAL)
+    else if (isActivity) {
+
+    const response = await fetch(`${API_BASE}/generate`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text: topic, duration: duration})
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.detail || "Server error");
+    }
+
+    output.textContent = data.data;
+
+
+
 
         } else {
 

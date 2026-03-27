@@ -21,21 +21,23 @@ def clean_chunk(text):
 
 # ---------------- CALL 1: CONCEPT ----------------
 def stream_long_concept(topic, target_words):
-    yield "INTRODUCTION\n\n"
+    yield "Output will be generated shortly...\n\n"
     prompt = f"""
 Topic: {topic}
 
-Write in simple teaching style.
+Write in as if you are teacher
 
 INTRODUCTION:
-- 3 to 4 lines only
+- 1 to 3 lines only
 - What is it and why it is useful
 
 CONCEPT EXPLANATION:
 - Explain clearly step by step
 - Focus mainly on concept
 - Include operations if applicable (like push, pop)
-- Use simple paragraphs
+- Use big paragraphs seperate by line breaks
+- utilize {target_words} words for this concept explanation
+- concept explanation should be the longest part (65% of total words) suh that also include subtopics relevant to {topic}
 
 Rules:
 - Only headings: INTRODUCTION, CONCEPT EXPLANATION
@@ -71,6 +73,7 @@ Rules:
 
 # ---------------- CALL 2: REST ----------------
 def stream_the_rest(topic, target_words):
+    yield "Working will be generated shortly...\n\n"
     prompt = f"""
 Topic: {topic}
 
@@ -96,7 +99,7 @@ RECAP:
 - Short summary
 
 Rules:
-- Only headings: WORKING, EXAMPLES, ACTIVITIES, RECAP
+- Only headings: WORKING with detailed steps, EXAMPLES, ACTIVITIES, RECAP
 - Skip WORKING if not needed
 - No symbols (#, *)
 - Keep everything simple and short
@@ -111,7 +114,7 @@ Rules:
                 "stream": True,
                 "options": {
                     "temperature": 0.4,
-                    "num_predict": 1200,   # 🔥 safer (was 2000)
+                    "num_predict": 2000,   # 🔥 safer (was 2000)
                     "num_ctx": 3072        # 🔥 reduced (was 4096 → causing failure)
                 }
             },

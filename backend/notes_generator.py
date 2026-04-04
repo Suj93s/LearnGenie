@@ -24,26 +24,17 @@ def stream_long_concept(topic, target_words):
     yield "Output will be generated shortly...\n\n"
     prompt = f"""
 Topic: {topic}
-
-Write in as if you are teacher
-
+Write in simple teaching style.
 INTRODUCTION:
-- 1 to 3 lines only
-- What is it and why it is useful
-
+- 2 lines only like What is it and why it is useful
 CONCEPT EXPLANATION:
 - Explain clearly step by step
 - Focus mainly on concept
-- Include operations if applicable (like push, pop)
-- Use big paragraphs seperate by line breaks
-- utilize {target_words} words for this concept explanation
-- concept explanation should be the longest part (65% of total words) suh that also include subtopics relevant to {topic}
-
+- Use simple paragraphs
 Rules:
 - Only headings: INTRODUCTION, CONCEPT EXPLANATION
 - No symbols like # or *
-- Keep explanation clear and direct
-    """
+"""
 
     try:
         response = requests.post(
@@ -53,14 +44,14 @@ Rules:
                 "prompt": prompt,
                 "stream": True,
                 "options": {
-                    "temperature": 0.5,
-                    "num_predict": 2500,
-                    "num_ctx": 3000,
-                    "low_vram": True
+                    "temperature": 0.4,
+                    "num_predict": 500,
+                    "num_ctx": 2048,
+                   
                 }
             },
             stream=True,
-            timeout=110
+            timeout=(10,180)
         )
 
         for line in response.iter_lines():
@@ -76,28 +67,20 @@ def stream_the_rest(topic, target_words):
     yield "Working will be generated shortly...\n\n"
     prompt = f"""
 Topic: {topic}
-
 Write the following sections:
-
 WORKING (only if applicable)
 EXAMPLES
 ACTIVITIES
 RECAP
-
 Instructions:
-
 WORKING:
 - Explain steps simply (if topic has process)
-
 EXAMPLES:
 - 2 examples with simple explanation
-
 ACTIVITIES:
 - 2 practice questions
-
 RECAP:
 - Short summary
-
 Rules:
 - Only headings: WORKING with detailed steps, EXAMPLES, ACTIVITIES, RECAP
 - Skip WORKING if not needed
@@ -114,7 +97,7 @@ Rules:
                 "stream": True,
                 "options": {
                     "temperature": 0.4,
-                    "num_predict": 2000,   # 🔥 safer (was 2000)
+                    "num_predict": 1500,   # 🔥 safer (was 2000)
                     "num_ctx": 3072        # 🔥 reduced (was 4096 → causing failure)
                 }
             },

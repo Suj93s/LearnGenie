@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Lesson Flow Generator</title>
+
+<style>
+body {
+    font-family: Arial;
+    padding: 40px;
+    background: #f5f6fa;
+}
+
+input, button {
+    padding: 10px;
+    margin: 10px 0;
+    width: 300px;
+}
+
+button {
+    background: #007bff;
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+
+pre {
+    background: #111;
+    color: #00ff88;
+    padding: 20px;
+    white-space: pre-wrap;
+}
+</style>
+
+</head>
+
+<body>
+
+<h1>📘 Lesson Flow Generator</h1>
+
+<a href="index.html">
+    <button>⬅ Back to LearnGenie</button>
+</a>
+
+<br><br>
+
+<input type="text" id="topic" placeholder="Enter Topic" />
+<br>
+
+<input type="number" id="duration" placeholder="Duration (minutes)" />
+<br>
+
+<button onclick="generateLesson()">Generate Lesson Flow</button>
+
+<h2>Output:</h2>
+<pre id="output"></pre>
+
+<script>
+async function generateLesson() {
+    const topic = document.getElementById("topic").value;
+    const duration = document.getElementById("duration").value;
+
+    const output = document.getElementById("output");
+
+    if (!topic || !duration) {
+        output.innerText = "⚠️ Enter topic and duration";
+        return;
+    }
+
+    output.innerText = "⏳ Generating...";
+
+    try {
+        const response = await fetch("https://learngenie.laddu.cc/generate-lesson-plan", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                topic: topic,
+                duration: parseInt(duration)
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.detail || "Server error");
+        }
+
+        output.innerText = data.data;
+
+    } catch (error) {
+        output.innerText = "❌ Error: " + error.message;
+    }
+}
+</script>
+
+</body>
+</html>

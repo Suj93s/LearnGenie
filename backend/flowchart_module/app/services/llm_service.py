@@ -4,77 +4,73 @@ import os
 import re
 
 # ================= CONFIG =================
-
 def get_ollama_url():
-    return os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
+    env_url = os.getenv("OLLAMA_URL")
+    if env_url:
+        return env_url
+    if os.path.exists('/.dockerenv'):
+        return "http://ollama:11434/api/generate"
+    return "http://localhost:11434/api/generate"
 
 OLLAMA_URL = get_ollama_url()
-MODEL_NAME = "phi3"   # 🔥 change to "mistral" for better output
-
+MODEL_NAME = "phi3"
 
 # ================= JSON CLEANER =================
 
 def extract_json(text):
-    """Robust JSON extractor"""
     text = re.sub(r"```json|```", "", text, flags=re.IGNORECASE).strip()
 
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if match:
-        return match.group(0)
+    start = text.find("{")
+    end = text.rfind("}")
+
+    if start != -1 and end != -1:
+        return text[start:end+1]
+
     return None
+
+
+def fix_json(broken):
+    """Fix common LLM JSON mistakes"""
+    
+    # Fix missing commas between objects
+    broken = re.sub(r'}\s*{', '},{', broken)
+
+    # Remove trailing commas
+    broken = re.sub(r',\s*}', '}', broken)
+    broken = re.sub(r',\s*]', ']', broken)
+
+    # Fix missing quotes on keys (rare)
+    broken = re.sub(r'(\w+):', r'"\1":', broken)
+
+    return broken
 
 
 # ================= FLOWCHART =================
 
-def generate_flowchart_from_llm(topic: str) -> str:
+def generate_flowchart_from_llm(topic: str, retry=False) -> str:
     """Generate high-quality flowchart JSON"""
 
-    # 🔥 Fix short inputs
     if len(topic.split()) <= 2:
-        topic += " in data structures with detailed steps"
+        topic += " in data structures with steps"
 
     prompt = f"""
-You are a computer science professor.
+Generate a flowchart for: {topic}
 
-Create a DETAILED flowchart for:
+STRICT RULES:
+- Output ONLY valid JSON
+- NO explanation
+- NO markdown
+- Format EXACTLY like this:
 
-TOPIC: "{topic}"
-
-RULES:
-- Output ONLY JSON
-- 5 to 7 meaningful steps
-- Each step must explain a real concept
-- NO generic words like "process", "step"
-- NO "Start" or "End"
-- Each step max 6 words
-
-GOOD EXAMPLE (Stack):
-- Initialize empty stack
-- Push element onto stack
-- Check overflow condition
-- Pop element from top
-- Check underflow condition
-
-FORMAT:
 {{
   "nodes": [
-    {{"id": "1", "text": "Step one"}},
-    {{"id": "2", "text": "Step two"}},
-    {{"id": "3", "text": "Step three"}},
-    {{"id": "4", "text": "Step four"}},
-    {{"id": "5", "text": "Step five"}}
-  ],
-  "edges": [
-    {{"from_node": "1", "to_node": "2"}},
-    {{"from_node": "2", "to_node": "3"}},
-    {{"from_node": "3", "to_node": "4"}},
-    {{"from_node": "4", "to_node": "5"}}
+    {{"text": "Start"}},
+    {{"text": "Step 1"}},
+    {{"text": "Step 2"}},
+    {{"text": "End"}}
   ]
 }}
-
-RETURN JSON ONLY.
 """
-
     try:
         response = requests.post(
             OLLAMA_URL,
@@ -94,36 +90,52 @@ RETURN JSON ONLY.
         response.raise_for_status()
         raw_text = response.json().get("response", "").strip()
 
-        print("\n🔄 FULL RAW OUTPUT:\n", raw_text)
+        print("\n====== RAW LLM OUTPUT ======\n")
+        print(raw_text)
+        print("\n============================\n")
 
-        # 🔥 Extract JSON
         cleaned = extract_json(raw_text)
 
         if not cleaned:
-            print("❌ No JSON detected")
+            print("❌ No JSON found")
+
+            if not retry:
+                return generate_flowchart_from_llm(topic, retry=True)
+
             return json.dumps({
                 "nodes": [{"id": "1", "text": "Generation failed"}],
                 "edges": []
             })
 
+        # 🔥 Try parsing normally
         try:
             parsed = json.loads(cleaned)
 
-            # 🔥 Quality check
-            if len(parsed.get("nodes", [])) < 4:
-                print("⚠️ Weak output, regenerating...")
-                return generate_flowchart_from_llm(topic + " detailed explanation")
+        except Exception:
+            print("⚠️ Trying to repair JSON...")
+            fixed = fix_json(cleaned)
 
-            return json.dumps(parsed)
+            try:
+                parsed = json.loads(fixed)
+            except Exception as e:
+                print("❌ Still broken after fix:", e)
 
-        except Exception as e:
-            print("❌ JSON parse error:", e)
-            print("❌ Broken JSON:\n", cleaned)
+                if not retry:
+                    return generate_flowchart_from_llm(topic + " detailed", retry=True)
 
-            return json.dumps({
-                "nodes": [{"id": "1", "text": "Parsing failed"}],
-                "edges": []
-            })
+                return json.dumps({
+                    "nodes": [{"id": "1", "text": "Parsing failed"}],
+                    "edges": []
+                })
+
+        # 🔥 Quality check
+        if len(parsed.get("nodes", [])) < 4:
+            print("⚠️ Weak output")
+
+            if not retry:
+                return generate_flowchart_from_llm(topic + " detailed explanation", retry=True)
+
+        return json.dumps(parsed)
 
     except Exception as e:
         print("❌ LLM request failed:", str(e))

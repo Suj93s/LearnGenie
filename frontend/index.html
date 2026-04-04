@@ -7,26 +7,31 @@
 <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
 
 <style>
-
 body{
-font-family: Arial;
-padding:40px;
-background:#f5f6fa;
+    font-family: Arial;
+    padding:40px;
+    background:#f5f6fa;
 }
 
 textarea{
-width:600px;
-height:120px;
+    width:600px;
+    height:120px;
 }
 
 button{
-padding:10px 20px;
-margin-top:10px;
+    padding:10px 20px;
+    margin-top:10px;
+    cursor: pointer;
+}
+
+input{
+    padding:8px;
+    margin:5px 0;
 }
 
 #output{
-margin-top:30px;
-white-space:pre-wrap;
+    margin-top:30px;
+    white-space:pre-wrap;
 }
 
 #output svg {
@@ -45,31 +50,27 @@ white-space:pre-wrap;
   padding: 12px 24px;
   cursor: pointer;
   border-radius: 6px;
-  font-weight: bold;
-  font-size: 16px;
-  transition: background 0.3s;
 }
-
-#downloadBtn:hover {
-  background: #219150;
-}
-
 </style>
 
 </head>
 
 <body>
 
-<h1>LearnGenie</h1>
+<h1>LearnGenie 🚀</h1>
+
+<a href="lessonplanner.html">
+    <button>📘 Go to Lesson Flow Generator</button>
+</a>
 
 <p>
 Enter topic or commands like:
 <br>
-<b>Photosynthesis</b> (Generates notes)
+<b>Photosynthesis</b> → Notes  
 <br> 
-<b>Photosynthesis @flowchart</b> (or "Photosynthesis flowchart")
+<b>Photosynthesis @flowchart</b> → Flowchart  
 <br>
-<b>Photosynthesis @activities</b> (or "Photosynthesis activity")
+<b>Photosynthesis @activities</b> → Activities  
 </p>
 
 <textarea id="topic"></textarea>
@@ -77,51 +78,41 @@ Enter topic or commands like:
 <br><br>
 
 Duration (minutes):
-
 <input id="duration" type="number" value="15">
 
 <button id="generateBtn" onclick="generate()">Generate</button>
 
-<span id="loading" style="display:none; margin-left:10px;">
-Generating...
-</span>
+<span id="loading" style="display:none;">Generating...</span>
+
 <br><br>
+
 <input type="file" id="pdfFile" accept=".pdf">
 <button onclick="uploadPDF()">Upload PDF</button>
 
-
 <div id="output"></div>
-<button id="downloadBtn" onclick="downloadAsSVG()">📥 Download Flowchart (SVG)</button>
+<button id="downloadBtn" onclick="downloadAsSVG()">📥 Download Flowchart</button>
 
 <script>
 
-   // Detect API URL (if on localhost, use 127.0.0.1:8000, otherwise assume relative to host)
-const API_BASE = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" 
-    ? "http://127.0.0.1:8000" 
-    : window.location.origin.replace(":3000", ":8000"); // fallback for local dev tools
+const API_BASE = "https://learngenie.laddu.cc";
 
 async function uploadPDF(){
     const fileInput = document.getElementById("pdfFile")
     if(fileInput.files.length === 0){
-        alert("Please select a PDF file")
+        alert("Select a PDF file")
         return
     }
 
-    const file = fileInput.files[0]
     const formData = new FormData()
-    formData.append("file", file)
+    formData.append("file", fileInput.files[0])
 
-    try{
-        const response = await fetch(`${API_BASE}/upload_pdf`,{
-            method:"POST",
-            body:formData
-        })
-        const data = await response.json()
-        document.getElementById("topic").value = data.topic_text
-    }catch(error){
-        console.error(error)
-        alert("PDF upload failed. Is the backend running at " + API_BASE + "?")
-    }
+    const response = await fetch(`${API_BASE}/upload_pdf`,{
+        method:"POST",
+        body:formData
+    })
+
+    const data = await response.json()
+    document.getElementById("topic").value = data.topic_text
 }
 
 mermaid.initialize({startOnLoad:false})
@@ -131,79 +122,40 @@ async function generate(){
     const topic=document.getElementById("topic").value
     const duration=parseInt(document.getElementById("duration").value)
 
-    const button=document.getElementById("generateBtn")
-    const loading=document.getElementById("loading")
     const output=document.getElementById("output")
-    const downloadBtn=document.getElementById("downloadBtn")
+    const loading=document.getElementById("loading")
 
     if(!topic.trim()){
-        alert("Please enter a topic")
+        alert("Enter topic")
         return
     }
 
-    button.disabled=true
     loading.style.display="inline"
-    output.textContent="Preparing..."
-    downloadBtn.style.display="none"
+    output.textContent="..."
+
+    const isFlowchart = topic.toLowerCase().includes("@flowchart")
+    const isActivity = topic.toLowerCase().includes("@activities")
 
     try{
 
-        const isFlowchart = topic.toLowerCase().includes("@flowchart") || 
-                   topic.toLowerCase().includes("@chart") || 
-                   topic.toLowerCase().includes("@flow") ||
-                   topic.toLowerCase().endsWith("flowchart");
-
-        const isActivity = topic.toLowerCase().includes("@activity") ||
-                   topic.toLowerCase().includes("@activities") ||
-                   topic.toLowerCase().includes("activity");
-
-
-// 🔹 NOTES (STREAM)
         if (!isFlowchart && !isActivity) {
 
-        output.textContent = "";
-        const response = await fetch(`${API_BASE}/generate-stream`, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({text: topic, duration: duration})
-    });
+            output.textContent = ""
 
-        if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.detail || "Server error");
-    }
+            const response = await fetch(`${API_BASE}/generate-stream`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({text: topic, duration: duration})
+            })
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-    
-        while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        output.textContent += chunk;
-    }
+            const reader = response.body.getReader()
+            const decoder = new TextDecoder()
 
-}
-
-// 🔹 ACTIVITIES (NORMAL)
-    else if (isActivity) {
-
-    const response = await fetch(`${API_BASE}/generate`, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({text: topic, duration: duration})
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.detail || "Server error");
-    }
-
-    output.textContent = data.data;
-
-
-
+            while (true) {
+                const { value, done } = await reader.read()
+                if (done) break
+                output.textContent += decoder.decode(value)
+            }
 
         } else {
 
@@ -211,100 +163,54 @@ async function generate(){
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({text: topic, duration: duration})
-            });
+            })
 
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.detail || "Server error");
-            }
+            const data = await response.json()
 
             if(data.type === "flowchart"){
-
-                let mermaidCode = "flowchart TD\n";
-
                 if (!data.data.nodes || data.data.nodes.length === 0) {
-                    output.innerHTML = "<b>No flowchart data generated</b>";
+                    output.textContent = "⚠️ Failed to generate flowchart";
                     return;
                 }
+                let code = "graph TD;\n"
 
-                data.data.nodes.forEach(node => {
-                    const safeText = node.text
-                        .replace(/"/g, "'")
-                        .replace(/\n/g, " ")
-                        .trim();
+                data.data.nodes.forEach(n=>{
+                    code += `${n.id}["${n.text}"]\n`
+                })
 
-                    mermaidCode += `${node.id}["${safeText}"]\n`;
-                });
-
-                if (!data.data.edges || data.data.edges.length === 0) {
-                    for (let i = 1; i < data.data.nodes.length; i++) {
-                        mermaidCode += `${i} --> ${i+1}\n`;
+                data.data.nodes.forEach((_,i)=>{
+                    if(i < data.data.nodes.length-1){
+                        code += `${i+1} --> ${i+2}\n`
                     }
-                } else {
-                    data.data.edges.forEach(edge => {
-                        mermaidCode += `${edge.from_node} --> ${edge.to_node}\n`;
-                    });
-                }
+                })
 
-                console.log("📊 Mermaid Code:\n", mermaidCode);
-
-                try {
-                    const { svg } = await mermaid.render("chart_" + Date.now(), mermaidCode);
-                    output.innerHTML = svg.replace("<svg", "<svg style='background:white'");
-                    downloadBtn.style.display = "inline-block";
-                } catch (e) {
-                    output.innerHTML = `
-                        <b style="color:red">⚠️ Flowchart render failed</b>
-                        <pre>${mermaidCode}</pre>`;
-                }
+                const { svg } = await mermaid.render("chart", code)
+                output.innerHTML = svg
+                document.getElementById("downloadBtn").style.display="block"
 
             } else {
-                output.textContent = data.data;
+                output.textContent = data.data
             }
         }
 
-    } catch (err) {
-
-        output.innerHTML = `
-        <b style="color:red">⚠️ Error: ${err.message}</b><br><br>
-        <i>Check if backend/Ollama is running</i>`;
-
-        console.error(err);
+    }catch(err){
+        output.textContent = "Error: " + err.message
     }
 
-    button.disabled = false;
-    loading.style.display = "none";
+    loading.style.display="none"
 }
-function downloadAsSVG() {
 
-    const svgElement = document.querySelector("#output svg");
+function downloadAsSVG(){
+    const svg = document.querySelector("#output svg")
+    if(!svg){ alert("Generate flowchart first"); return }
 
-    if (!svgElement) {
-        alert("Generate a flowchart first.");
-        return;
-    }
-    const clone = svgElement.cloneNode(true);
+    const blob = new Blob([svg.outerHTML], {type:"image/svg+xml"})
+    const url = URL.createObjectURL(blob)
 
-    // shrink diagram size
-    clone.setAttribute("width", "800");
-    clone.setAttribute("height", "600");
-    const serializer = new XMLSerializer();
-    let svgData = serializer.serializeToString(svgElement);
-
-    const blob = new Blob([svgData], { type: "image/svg+xml" });
-
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "learngenie-flowchart.svg";
-
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(url);
+    const a = document.createElement("a")
+    a.href = url
+    a.download = "flowchart.svg"
+    a.click()
 }
 </script>
 

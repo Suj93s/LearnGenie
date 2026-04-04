@@ -1,5 +1,5 @@
 from tracemalloc import start
-
+import json
 from fastapi import APIRouter, HTTPException
 
 from models.schemas import FlowchartRequest
@@ -13,10 +13,9 @@ router = APIRouter()
 async def generate_flowchart(request: FlowchartRequest):
 
     try:
-        raw_output = generate_flowchart_from_llm(request.input_text)
-        parsed = extract_valid_json(raw_output)
+        parsed = json.loads(generate_flowchart_from_llm(request.input_text))
         parsed = enforce_sequential_edges(parsed)
-        return raw_output[start:end]
+        return {"nodes": parsed.get("nodes", []), "edges": parsed.get("edges", [])}
 
     except Exception as e:
 

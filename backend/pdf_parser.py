@@ -1,6 +1,5 @@
 import pdfplumber
 
-
 def extract_text_from_pdf(file):
 
     text = ""

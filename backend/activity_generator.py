@@ -20,7 +20,7 @@ def generate_activity(topic):
     prompt = f"""
 QUICK ACTIVITY for: {topic}.
 FORMAT:
-- TITLE
+- TITLE AND  (DURATION OF THE ACTIVITY)
 - OBJECTIVE (1 line)
 - PROCEDURE (3 bullets)
 - OUTCOME (1 line)
@@ -32,14 +32,14 @@ FORMAT:
             json={
                 "model": MODEL_NAME,
                 "prompt": prompt,
-                "stream": False,
+                "stream":   False,
                 "options": {
                     "num_predict": 250, # Significantly lower
                     "temperature": 0.4,
-                    "num_ctx": 1024
+                    "num_ctx": 500
                 }
             },
-            timeout=58
+            timeout=120
         )
         response.raise_for_status()
         result = response.json()

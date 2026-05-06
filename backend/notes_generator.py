@@ -21,7 +21,6 @@ def clean_chunk(text):
 
 # ---------------- CALL 1: CONCEPT ----------------
 def stream_long_concept(topic, target_words):
-    yield "Output will be generated shortly...\n\n"
     prompt = f"""
 Topic: {topic}
 Write in simple teaching style.
@@ -46,8 +45,8 @@ Rules:
                 "options": {
                     "temperature": 0.4,
                     "num_predict": 500,
-                    "num_ctx": 2048,
-                   
+                    "num_ctx": 1024,
+                
                 }
             },
             stream=True,
@@ -64,7 +63,6 @@ Rules:
 
 # ---------------- CALL 2: REST ----------------
 def stream_the_rest(topic, target_words):
-    yield "Working will be generated shortly...\n\n"
     prompt = f"""
 Topic: {topic}
 Write the following sections:
@@ -97,8 +95,8 @@ Rules:
                 "stream": True,
                 "options": {
                     "temperature": 0.4,
-                    "num_predict": 1500,   # 🔥 safer (was 2000)
-                    "num_ctx": 3072        # 🔥 reduced (was 4096 → causing failure)
+                    "num_predict": 1500,   
+                    "num_ctx": 1024       
                 }
             },
             stream=True,

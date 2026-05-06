@@ -18,7 +18,7 @@ MODEL_NAME = "phi3"
 def generate_activity(topic):
     
     prompt = f"""
-QUICK ACTIVITY for: {topic}.
+QUICK Memory retentive genz focused ACTIVITY for: {topic}.
 FORMAT:
 - TITLE AND  (DURATION OF THE ACTIVITY)
 - OBJECTIVE (1 line)

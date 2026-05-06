@@ -92,9 +92,40 @@ Duration (minutes):
 <div id="output"></div>
 <button id="downloadBtn" onclick="downloadAsSVG()">📥 Download Flowchart</button>
 
+<br><br>
+<input type="text" id="youtubeUrl" placeholder="🎥 Paste YouTube URL here" style="width:400px; padding:8px;">
+<button onclick="generateYouTubeNotes()">Generate Notes from YouTube</button>
+
 <script>
 
 const API_BASE = "https://learngenie.laddu.cc";
+const messages = [
+    "⏳ Analyzing your topic...",
+    "🧠 Thinking through key concepts...",
+    "📝 Structuring the notes...",
+    "🔍 Adding examples and details...",
+    "✅ Almost done, finishing up..."
+]
+
+let tickerInterval = null
+
+function startTicker(output) {
+    let i = 0
+    output.textContent = messages[0]
+    tickerInterval = setInterval(() => {
+        i++
+        if (i < messages.length) {
+            output.textContent = messages[i]
+        }
+    }, 8000)
+}
+
+function stopTicker() {
+    if (tickerInterval) {
+        clearInterval(tickerInterval)
+        tickerInterval = null
+    }
+}
 
 async function uploadPDF(){
     const fileInput = document.getElementById("pdfFile")
@@ -131,7 +162,7 @@ async function generate(){
     }
 
     loading.style.display="inline"
-    output.textContent="..."
+
 
     const isFlowchart = topic.toLowerCase().includes("@flowchart")
     const isActivity = topic.toLowerCase().includes("@activities")
@@ -212,6 +243,38 @@ function downloadAsSVG(){
     a.download = "flowchart.svg"
     a.click()
 }
+
+async function generateYouTubeNotes() {
+    const url = document.getElementById("youtubeUrl").value
+    const output = document.getElementById("output")
+
+    if (!url.trim()) {
+        alert("Paste a YouTube URL")
+        return
+    }
+
+    loading.style.display = "inline"
+    startTicker(output, "notes")
+
+    try {
+        const response = await fetch(`${API_BASE}/generate-youtube-notes`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({url: url})
+        })
+
+        const data = await response.json()
+        stopTicker()
+        loading.style.display = "none"
+        output.textContent = data.data
+
+    } catch (err) {
+        stopTicker()
+        loading.style.display = "none"
+        output.textContent = "❌ Error: " + err.message
+    }
+}
+
 </script>
 
 </body>

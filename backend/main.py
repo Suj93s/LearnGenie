@@ -5,15 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from pdf_parser import extract_text_from_pdf
-from lesson_flow import generate_lesson_flow
 from notes_generator import generate_notes
 from activity_generator import generate_activity
 from duration_logic import calculate_target_words
 from summariser import summarize_long_text, clean_text
 from flowchart_module.app.services.llm_service import generate_flowchart_from_llm
+from youtubenotes import generate_youtube_notes
 app = FastAPI()
 
-# ✅ CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -22,7 +21,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ✅ Input model
+
 class UserInput(BaseModel):
     text: str
     duration: int = 45
@@ -32,7 +31,6 @@ class LessonPlanInput(BaseModel):
     duration: int
 
 
-# 🔥 CLEAN COMMAND DETECTION
 def detect_command(text):
     text_lower = text.lower().strip()
 
@@ -46,16 +44,15 @@ def detect_command(text):
         topic = re.sub(r"@activities|@activity|activity", "", text_lower)
         return topic.strip(), "activities"
 
-    # LESSON
+    
     if "@lesson" in text_lower or "lesson" in text_lower or "plan" in text_lower:
         topic = re.sub(r"@\S+", "", text)
         return topic.strip(), "lesson"
 
-    # DEFAULT
+    
     return text.strip(), "notes"
 
 
-# 📄 PDF Upload
 @app.post("/upload_pdf")
 async def upload_pdf(file: UploadFile = File(...)):
     text = extract_text_from_pdf(file.file)
@@ -75,8 +72,6 @@ async def upload_pdf(file: UploadFile = File(...)):
 
     return {"topic_text": topic}
 
-
-# 🔄 Flowchart Validation
 def validate_flowchart(data):
     valid_nodes = []
 
@@ -100,8 +95,6 @@ def validate_flowchart(data):
 
     return {"nodes": valid_nodes, "edges": edges}
 
-
-# 🚀 MAIN GENERATE (NORMAL)
 @app.post("/generate")
 def generate(data: UserInput):
     try:
@@ -123,7 +116,6 @@ def generate(data: UserInput):
 
         print(f"📝 Processing: '{topic}' | Command: {command}")
 
-        # 🔥 FLOWCHART
         if command == "flowchart":
             raw = generate_flowchart_from_llm(topic)
             print("🔥 RAW LLM OUTPUT:", raw)
@@ -147,7 +139,6 @@ def generate(data: UserInput):
                 "data": parsed
             }
 
-        # 🔥 ACTIVITIES
         elif command == "activities":
             result = generate_activity(topic)
             return {
@@ -155,7 +146,6 @@ def generate(data: UserInput):
                 "data": result
             }
 
-        # 🔥 NOTES
         else:
             print(f"📚 Generating notes for '{topic}' ({target_words} words)")
             notes = generate_notes(topic, target_words)
@@ -172,7 +162,7 @@ def generate(data: UserInput):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# ⚡ STREAMING
+
 @app.post("/generate-stream")
 def generate_stream(data: UserInput):
     try:
@@ -192,22 +182,22 @@ def generate_stream(data: UserInput):
         if not topic:
             raise HTTPException(status_code=400, detail="Topic cannot be empty")
 
-        print(f"⚡ Streaming: '{topic}' | Command: {command}")
+        print(f" Streaming: '{topic}' | Command: {command}")
 
         def stream():
 
-            # 🔥 ACTIVITIES
+          
             if command == "activities":
                 result = generate_activity(topic)
                 yield json.dumps(result)
                 return
 
-            # 🔥 FLOWCHART
+          
             elif command == "flowchart":
                 yield "Flowchart streaming not implemented yet."
                 return
 
-            # 🔥 NOTES
+        
             else:
                 from notes_generator import generate_notes_stream
                 for chunk in generate_notes_stream(topic, target_words):
@@ -216,20 +206,36 @@ def generate_stream(data: UserInput):
         return StreamingResponse(stream(), media_type="text/plain")
 
     except Exception as e:
-        print(f"❌ Stream error: {str(e)}")
+        print(f" Stream error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
     
 @app.post("/generate-lesson-plan")
 def generate_lesson_plan_api(data: LessonPlanInput):
-
-    topic = data.topic
-    duration = data.duration
-
-    lesson = generate_lesson_flow(topic, duration)
-
+    from lesson_flow import generate_lesson_flow
+    lesson = generate_lesson_flow(data.topic, data.duration)
     return {
         "type": "lesson_plan",
         "data": lesson
+    }
+
+@app.post("/generate-pdf-notes")
+async def generate_pdf_notes_api(file: UploadFile = File(...)):
+    from pdf_notes_gen import generate_pdf_notes_stream
+    return StreamingResponse(
+        generate_pdf_notes_stream(file.file),
+        media_type="text/plain"
+    )
+
+class YouTubeInput(BaseModel):
+    url: str
+
+
+@app.post("/generate-youtube-notes")
+def generate_youtube_notes_api(data: YouTubeInput):
+    notes = generate_youtube_notes(data.url)
+    return {
+        "type": "youtube_notes",
+        "data": notes
     }
 
 @app.get("/debug-ollama")
@@ -246,7 +252,7 @@ def debug_ollama():
     except Exception as e:
         return {"error": str(e), "url": url}
     
-# ❤️ HEALTH CHECK
+
 @app.get("/")
 def root():
     return {
